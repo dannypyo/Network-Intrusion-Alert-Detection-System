@@ -2,7 +2,7 @@
 
     python demo.py                            # the full sequence
     python demo.py --talk 30                  # 30 s pause after each detection (default 45)
-    python demo.py --only brute-force,outage  # just these attacks, in their usual order
+    python demo.py --only brute-force,spray   # just these attacks, in their usual order
     python demo.py --loop                     # repeat the sequence until Ctrl+C
 
 Starts the server, the target service and five agents with demo settings, then runs a
@@ -238,6 +238,8 @@ def make_steps():
     return [
         Step("brute-force", "Brute-force login", "8 wrong passwords from 10.0.0.66 against the target's login page",
              "BRUTE_FORCE_LOGIN", attack("trigger_failed_logins")),
+        Step("spray", "Password spray", "One common password tried against 8 accounts from 10.0.0.77",
+             "PASSWORD_SPRAY", attack("trigger_password_spray")),
         Step("traffic-spike", "Traffic spike", "30 s of parallel large downloads from the target service",
              "TRAFFIC_SPIKE", attack("trigger_traffic_spike")),
         Step("slow", "Slow responses", "The target adds 1,500 ms to every response for 30 s",

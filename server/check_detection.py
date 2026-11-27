@@ -11,7 +11,7 @@ report_normal = {
     "services": [{"name": "web", "host": "web", "port": 80, "up": True, "response_ms": 42.1}]
 }
 
-# Mock report 2: Brute-force login attack + Service down
+# Mock report 2: Password spray (6 different usernames from one IP) + Service down
 report_attack = {
     "agent_id": "agent-web-01",
     "timestamp": "2026-10-22T14:30:10Z",

@@ -128,13 +128,14 @@ The detection engine runs on the server after each report is stored. It keeps a 
 
 | Alert type | Raised when | Severity |
 | --- | --- | --- |
-| `BRUTE_FORCE_LOGIN` | More than 5 failed logins from one IP within 60 s | HIGH |
+| `BRUTE_FORCE_LOGIN` | More than 5 failed logins for the same username from one IP within 60 s | HIGH |
+| `PASSWORD_SPRAY` | Failed logins for 5 or more different usernames from one IP within 60 s | HIGH |
 | `TRAFFIC_SPIKE` | `(bytes_in + bytes_out) / interval_s` over 1,000,000 bytes per second | MEDIUM |
 | `HIGH_LATENCY` | `response_ms` over 1,000 | LOW |
 | `SERVICE_DOWN` | A service down for 2 checks in a row | HIGH |
 | `AGENT_OFFLINE` | No report from an agent for over 30 s | HIGH |
 
-Every alert has a key of the form `TYPE:agent_id:subject`, for example `BRUTE_FORCE_LOGIN:agent-web-01:10.0.0.66` or `SERVICE_DOWN:agent-web-01:target`. Traffic and offline alerts have no subject: `TRAFFIC_SPIKE:agent-web-01`, `AGENT_OFFLINE:agent-web-01`.
+Every alert has a key of the form `TYPE:agent_id:subject`, for example `BRUTE_FORCE_LOGIN:agent-web-01:10.0.0.66` or `SERVICE_DOWN:agent-web-01:target`. Login alerts are keyed by source IP, never by username, because the attacker chooses the username. Traffic and offline alerts have no subject: `TRAFFIC_SPIKE:agent-web-01`, `AGENT_OFFLINE:agent-web-01`.
 
 The engine raises an alert on every report while its condition holds. The server keeps one active alert per key: a repeat updates that alert's count, latest message and last-seen time instead of adding a row. A unique index in the database enforces this even when reports arrive at the same moment. An alert resolves after 60 s without a repeat (`ALERT_EXPIRY_S`).
 
@@ -149,4 +150,4 @@ All times are stored in UTC, in one fixed format so that text order matches time
 - **Strict validation:** unknown fields, wrong types, out-of-range values, non-finite numbers and oversized lists are rejected. A rejected report stores nothing.
 - **Size limit:** bodies over 1 MB are refused before they are read into memory.
 - **Attacker-controlled text:** usernames and service names can contain anything an attacker types. The agent bounds them before sending, and the dashboard displays all data as plain text, so text like `<script>` is shown, never run.
-- **Read-only public endpoints:** `GET /agents`, `/alerts` and `/metrics` need no token and change nothing. `/metrics` returns the number of failed logins per report, not the usernames.
+- **Read-only public endpoints:** `GET /agents`, `/alerts`, `/metrics` and `/timeline` need no token and change nothing. `/metrics` returns the number of failed logins per report, not the usernames.
