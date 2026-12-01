@@ -1,15 +1,18 @@
+from collections import Counter
 from datetime import datetime, timezone
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Tuple
 
 # Rule Thresholds
-FAILED_LOGIN_THRESHOLD = 5  # Alert on MORE than this many failed logins in the window
+FAILED_LOGIN_THRESHOLD = 5  # Brute force: MORE than this many failed logins for one username
+SPRAY_USERNAME_THRESHOLD = 5  # Password spraying: this many or more different usernames
 FAILED_LOGIN_WINDOW_S = 60
 TRAFFIC_BYTES_THRESHOLD = 1000000  
 RESPONSE_TIME_THRESHOLD_MS = 1000.0
 
 class DetectionEngine:
     def __init__(self):
-        self.failed_login_history: Dict[str, List[datetime]] = {}
+        # source IP -> (time, username) of each recent failed login
+        self.failed_login_history: Dict[str, List[Tuple[datetime, str]]] = {}
         self.service_downtime_counts: Dict[tuple, int] = {}
 
     def evaluate_report(self, report: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -18,33 +21,46 @@ class DetectionEngine:
         timestamp_str = report.get("timestamp")
         report_time = datetime.fromisoformat(timestamp_str.replace("Z", "+00:00"))
 
-        # 1. Brute-force / Failed Logins check
+        # 1. Failed logins: brute force (one account guessed many times) and
+        #    password spraying (many accounts tried a few times each).
         # Record every login in this report first, then check each IP once,
-        # so one report raises at most one alert per IP.
+        # so one report raises at most one alert of each kind per IP.
         reported_ips = set()
         for login in report.get("failed_logins", []):
             ip = login.get("source_ip")
             if ip:
                 if ip not in self.failed_login_history:
                     self.failed_login_history[ip] = []
-                self.failed_login_history[ip].append(report_time)
+                self.failed_login_history[ip].append((report_time, login.get("user", "")))
                 reported_ips.add(ip)
 
         for ip in sorted(reported_ips):
-            # Keep timestamps within the window
+            # Keep attempts within the window
             self.failed_login_history[ip] = [
-                t for t in self.failed_login_history[ip]
+                (t, user) for t, user in self.failed_login_history[ip]
                 if (report_time - t).total_seconds() <= FAILED_LOGIN_WINDOW_S
             ]
+            attempts_per_user = Counter(user for _, user in self.failed_login_history[ip])
 
-            # The server deduplicates repeated alerts by their key
-            if len(self.failed_login_history[ip]) > FAILED_LOGIN_THRESHOLD:
+            # The server deduplicates repeated alerts by their key.
+            # Keys leave out the username, because the attacker chooses it.
+            user, attempts = attempts_per_user.most_common(1)[0]
+            if attempts > FAILED_LOGIN_THRESHOLD:
                 alerts.append({
                     "key": f"BRUTE_FORCE_LOGIN:{agent_id}:{ip}",
                     "agent_id": agent_id,
                     "type": "BRUTE_FORCE_LOGIN",
                     "severity": "HIGH",
-                    "message": f"More than {FAILED_LOGIN_THRESHOLD} failed logins from IP {ip} within {FAILED_LOGIN_WINDOW_S}s."
+                    "message": f"More than {FAILED_LOGIN_THRESHOLD} failed logins for '{user}' from IP {ip} within {FAILED_LOGIN_WINDOW_S}s."
+                })
+
+            if len(attempts_per_user) >= SPRAY_USERNAME_THRESHOLD:
+                alerts.append({
+                    "key": f"PASSWORD_SPRAY:{agent_id}:{ip}",
+                    "agent_id": agent_id,
+                    "type": "PASSWORD_SPRAY",
+                    "severity": "HIGH",
+                    "message": f"Failed logins for {len(attempts_per_user)} different usernames from IP {ip} within {FAILED_LOGIN_WINDOW_S}s."
                 })
 
         # 2. Traffic Spike check

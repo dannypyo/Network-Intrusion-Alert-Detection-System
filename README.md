@@ -43,7 +43,7 @@ This one command starts the server, the target service and five agents, then run
 | Option | Example | Effect |
 | --- | --- | --- |
 | `--talk` | `--talk 30` | Seconds to pause after each detection before the next attack (default 45) |
-| `--only` | `--only brute-force,outage` | Run only these attacks: `brute-force`, `traffic-spike`, `slow`, `outage`, `offline` |
+| `--only` | `--only brute-force,spray` | Run only these attacks: `brute-force`, `spray`, `traffic-spike`, `slow`, `outage`, `offline` |
 | `--loop` | `--loop` | Repeat the sequence until Ctrl+C |
 
 Each process logs to `demo_logs/`, and the results of every run, including detection times, are saved there as `results-<date>-<time>.md`. The demo uses shorter timers than the defaults: agents report every 5 s, an agent counts as offline after 15 s, and alerts expire after 3 minutes.
@@ -68,7 +68,7 @@ In a fourth terminal:
 python env/trigger_failed_logins.py
 ```
 
-A `BRUTE_FORCE_LOGIN` alert appears on the dashboard within about 10 seconds. `env/README.md` lists all five scenarios and the alert each one causes.
+A `BRUTE_FORCE_LOGIN` alert appears on the dashboard within about 10 seconds. `env/README.md` lists every scenario and the alert each one causes.
 
 ### 5. Run the tests
 

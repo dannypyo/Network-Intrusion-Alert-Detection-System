@@ -21,7 +21,8 @@ The agent reports every 10 seconds. Leave all three running, then use a fourth t
 
 | Script | What it does | Expected alert |
 | --- | --- | --- |
-| `trigger_failed_logins.py` | 8 wrong passwords from `10.0.0.66`, 0.5 s apart | `BRUTE_FORCE_LOGIN` (more than 5 within 60 s) |
+| `trigger_failed_logins.py` | 8 wrong passwords for `admin` from `10.0.0.66`, 0.5 s apart | `BRUTE_FORCE_LOGIN` (more than 5 for one username within 60 s) |
+| `trigger_password_spray.py` | One password tried against 8 usernames from `10.0.0.77`, 0.5 s apart | `PASSWORD_SPRAY` (5 or more usernames within 60 s) |
 | `trigger_traffic_spike.py` | Parallel large downloads for 30 s | `TRAFFIC_SPIKE` (over 1 MB/s) |
 | `trigger_slow_response.py` | Adds 1500 ms to every response for 30 s | `HIGH_LATENCY` (over 1000 ms) |
 | `trigger_service_down.py` | Refuses connections for 30 s, then recovers | `SERVICE_DOWN` (after 2 failed checks) |

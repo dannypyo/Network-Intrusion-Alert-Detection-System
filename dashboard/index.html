@@ -1,114 +1,590 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <title>NIDS Dashboard - CS 3700</title>
-    <style>
-        body { font-family: Arial, sans-serif; margin: 20px; background: #f4f4f9; color: #333; }
-        h1, h2 { color: #2c3e50; }
-        .card { background: white; padding: 15px; margin-bottom: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        th, td { padding: 10px; border: 1px solid #ddd; text-align: left; }
-        th { background: #2c3e50; color: white; }
-        .alert-high { background: #ffdddd; }
-        .alert-medium { background: #fff3cd; }
-        .alert-low { background: #e7f1ff; }
-        .agent-offline { background: #ffdddd; }
-        .agent-pending { color: #888; }
-        .empty { color: #888; font-style: italic; }
-        #status-line { color: #666; margin-top: -10px; }
-        #status-line.connection-lost { color: #c0392b; font-weight: bold; }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NIDS Dashboard</title>
+<style>
+    /* ---------- Theme ---------- */
+    :root {
+        --bg: #0a0e13;
+        --panel: #10161e;
+        --panel-raised: #141c26;
+        --border: #1f2a37;
+        --text: #e6edf3;
+        --muted: #8593a1;
+        --faint: #5b6876;
+        --green: #3fb950;
+        --amber: #d29922;
+        --red: #f85149;
+        --blue: #58a6ff;
+        --cyan: #39c5cf;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+        display: flex;
+        flex-direction: column;
+    }
+
+    /* ---------- Top bar ---------- */
+    .topbar {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 12px 20px;
+        border-bottom: 1px solid var(--border);
+    }
+    .brand { font-size: 19px; font-weight: 700; letter-spacing: 0.06em; }
+    .subtitle { color: var(--muted); }
+    .topbar .spacer { flex: 1; }
+    .live { display: flex; align-items: center; gap: 8px; color: var(--green); }
+    .live.lost { color: var(--red); }
+    .updated { color: var(--muted); font-family: var(--mono); font-size: 13px; }
+
+    /* ---------- Summary tiles ---------- */
+    .tiles {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        border-bottom: 1px solid var(--border);
+    }
+    .tile { padding: 12px 20px; border-right: 1px solid var(--border); }
+    .tile:last-child { border-right: none; }
+    .tile-label { color: var(--muted); font-size: 13px; }
+    .tile-value { display: flex; align-items: baseline; gap: 12px; margin-top: 2px; }
+    .tile-number { font-size: 28px; font-weight: 600; }
+    .tile-detail { color: var(--muted); font-size: 14px; display: flex; gap: 10px; }
+    .tile-detail span { display: inline-flex; align-items: center; gap: 5px; }
+
+    /* ---------- Layout ---------- */
+    .layout {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 400px;
+        gap: 14px;
+        padding: 14px;
+    }
+    .left { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+    .lower { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; }
+    .charts { display: grid; grid-template-rows: 1fr 1fr; gap: 14px; min-height: 0; }
+    .right { display: grid; grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; min-height: 0; }
+
+    .panel {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+    .panel-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--border);
+    }
+    .panel-title { font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; font-size: 13px; }
+    .panel-head .note { margin-left: auto; color: var(--muted); font-size: 13px; }
+    .count {
+        background: var(--panel-raised);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 0 8px;
+        font-size: 12px;
+        color: var(--muted);
+    }
+    .panel-body { padding: 6px 14px 10px; overflow-y: auto; min-height: 0; flex: 1; }
+    .empty { color: var(--muted); text-align: center; padding: 22px 10px; }
+
+    /* ---------- Status dots ---------- */
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; background: var(--faint); }
+    .dot.green { background: var(--green); }
+    .dot.amber { background: var(--amber); }
+    .dot.red { background: var(--red); }
+    .dot.blue { background: var(--blue); }
+    .dot.hollow { background: transparent; border: 2px solid var(--faint); }
+    .dot.pulse { animation: pulse 1.6s ease-in-out infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    /* ---------- Attack timeline ---------- */
+    .timeline-row {
+        display: grid;
+        grid-template-columns: 22px minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.4fr);
+        align-items: center;
+        gap: 10px;
+        padding: 6px 0;
+        border-bottom: 1px solid var(--border);
+    }
+    .timeline-row:last-child { border-bottom: none; }
+    .timeline-row.running { color: var(--cyan); }
+    .timeline-row.pending { color: var(--faint); }
+    .step-icon { text-align: center; font-weight: 700; }
+    .step-name { font-weight: 600; }
+    .step-desc { color: var(--muted); font-size: 12px; font-weight: 400; }
+    .timeline-row.pending .step-desc { color: var(--faint); }
+    .step-expect { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+    .step-result { font-size: 13px; }
+    .result-detected, .result-done { color: var(--green); }
+    .result-missed { color: var(--red); }
+    .collapsed .panel-body { display: none; }
+    #timeline-panel { flex: none; max-height: 52%; }
+    .lower { min-height: 240px; }
+
+    /* ---------- Agents ---------- */
+    .agent-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+    .agent-row:last-child { border-bottom: none; }
+    .agent-id { font-family: var(--mono); font-size: 13px; flex: 1; }
+    .agent-seen { color: var(--muted); font-size: 12px; }
+
+    /* ---------- Alerts ---------- */
+    .alert { padding: 9px 0; border-bottom: 1px solid var(--border); }
+    .alert:last-child { border-bottom: none; }
+    .alert-top { display: flex; align-items: center; gap: 8px; }
+    .alert-type { font-family: var(--mono); font-size: 13px; font-weight: 600; }
+    .alert-severity { margin-left: auto; font-size: 11px; color: var(--muted); letter-spacing: 0.05em; }
+    .alert-message { margin: 3px 0 0 17px; color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
+    .alert-meta { margin: 2px 0 0 17px; color: var(--muted); font-size: 12px; }
+    .alert.resolved .alert-type { color: var(--muted); }
+    .alert.fresh { animation: arrive 2.5s ease-out; }
+    @keyframes arrive {
+        0% { background: rgba(57, 197, 207, 0.28); transform: translateX(10px); }
+        20% { transform: none; }
+        100% { background: transparent; }
+    }
+
+    /* ---------- Charts ---------- */
+    .chart { flex: 1; min-height: 0; position: relative; }
+    .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .chart .axis-text { fill: var(--faint); font-size: 11px; font-family: var(--mono); }
+    .chart .grid { stroke: var(--border); stroke-width: 1; }
+    .chart .threshold { stroke: var(--red); stroke-width: 1; stroke-dasharray: 5 4; opacity: 0.7; }
+    .chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 14px 10px; font-size: 12px; color: var(--muted); }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+
+    @media (max-width: 1400px) {
+        .layout { grid-template-columns: minmax(0, 1fr) 340px; }
+        .lower { grid-template-columns: 250px minmax(0, 1fr); }
+    }
+    /* Laptop screens: keep all seven timeline steps visible without squeezing the charts */
+    @media (max-height: 900px) {
+        .timeline-row { padding: 3px 0; }
+        .step-desc { display: none; }
+        .tile { padding: 8px 20px; }
+        .tile-number { font-size: 24px; }
+        .legend { padding: 4px 14px 6px; }
+    }
+</style>
 </head>
 <body>
-    <h1>Network Intrusion Detection System Dashboard</h1>
-    <p id="status-line">Connecting...</p>
-    
-    <div class="card">
-        <h2>Agents Status</h2>
-        <table id="agents-table">
-            <tr><th>Agent ID</th><th>Last Seen</th><th>Status</th></tr>
-        </table>
-    </div>
+    <header class="topbar">
+        <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+            <path d="M13 2 L23 7 V13 C23 19 18.5 23 13 24.5 C7.5 23 3 19 3 13 V7 Z"
+                  fill="none" stroke="#39c5cf" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M8 13.5 L11.5 17 L18 9.5" fill="none" stroke="#39c5cf" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="brand">NIDS</span>
+        <span class="subtitle">Network Intrusion Detection</span>
+        <span class="spacer"></span>
+        <span class="live" id="live"><span class="dot green pulse"></span><span id="live-text">Connecting</span></span>
+        <span class="updated" id="updated"></span>
+    </header>
 
-    <div class="card">
-        <h2>Active Alerts</h2>
-        <table id="alerts-table">
-            <tr><th>Agent ID</th><th>Type</th><th>Severity</th><th>Message</th></tr>
-        </table>
-    </div>
+    <section class="tiles">
+        <div class="tile">
+            <div class="tile-label">Agents</div>
+            <div class="tile-value"><span class="tile-number" id="tile-agents">–</span><span class="tile-detail" id="tile-agents-detail"></span></div>
+        </div>
+        <div class="tile">
+            <div class="tile-label">Active alerts</div>
+            <div class="tile-value"><span class="tile-number" id="tile-alerts">–</span><span class="tile-detail" id="tile-alerts-detail"></span></div>
+        </div>
+        <div class="tile">
+            <div class="tile-label">Attacks detected</div>
+            <div class="tile-value"><span class="tile-number" id="tile-attacks">–</span><span class="tile-detail" id="tile-attacks-detail"></span></div>
+        </div>
+        <div class="tile">
+            <div class="tile-label">Average detection time</div>
+            <div class="tile-value"><span class="tile-number" id="tile-latency">–</span></div>
+        </div>
+        <div class="tile">
+            <div class="tile-label">False positives</div>
+            <div class="tile-value"><span class="tile-number" id="tile-false">–</span></div>
+        </div>
+    </section>
 
-    <script>
-        // Severity and status map to fixed CSS classes, never to text from the server
-        const SEVERITY_CLASSES = { HIGH: 'alert-high', MEDIUM: 'alert-medium', LOW: 'alert-low' };
-        const STATUS_CLASSES = { offline: 'agent-offline', pending: 'agent-pending' };
+    <main class="layout">
+        <div class="left">
+            <section class="panel collapsed" id="timeline-panel">
+                <div class="panel-head">
+                    <span class="panel-title">Attack timeline</span>
+                    <span class="note" id="timeline-note">No attack sequence running</span>
+                </div>
+                <div class="panel-body" id="timeline"></div>
+            </section>
 
-        // Remove every row except the header row
-        function clearTable(table) {
-            while (table.rows.length > 1) {
-                table.deleteRow(1);
-            }
+            <div class="lower">
+                <section class="panel">
+                    <div class="panel-head"><span class="panel-title">Agents</span><span class="count" id="agents-count">0</span></div>
+                    <div class="panel-body" id="agents"></div>
+                </section>
+                <div class="charts">
+                    <section class="panel">
+                        <div class="panel-head"><span class="panel-title">Traffic</span><span class="note">MB/s · last 5 min</span></div>
+                        <div class="chart" id="traffic-chart"></div>
+                        <div class="legend" id="traffic-legend"></div>
+                    </section>
+                    <section class="panel">
+                        <div class="panel-head"><span class="panel-title">Response time</span><span class="note">ms · last 5 min · alert above 1,000 ms</span></div>
+                        <div class="chart" id="latency-chart"></div>
+                        <div class="legend" id="latency-legend"></div>
+                    </section>
+                </div>
+            </div>
+        </div>
+
+        <div class="right">
+            <section class="panel">
+                <div class="panel-head"><span class="panel-title">Live alerts</span><span class="count" id="alerts-count">0</span></div>
+                <div class="panel-body" id="alerts"></div>
+            </section>
+            <section class="panel">
+                <div class="panel-head"><span class="panel-title">Recently resolved</span></div>
+                <div class="panel-body" id="resolved"></div>
+            </section>
+        </div>
+    </main>
+
+<script>
+    // Server data is always shown with textContent, never as HTML, and CSS classes
+    // come from these fixed tables, never from text the server sent.
+    const SEVERITY_DOTS = { HIGH: 'red', MEDIUM: 'amber', LOW: 'blue' };
+    const STATUS_DOTS = { online: 'green', pending: 'amber', offline: 'red' };
+    const STEP_ICONS = { detected: '✓', done: '✓', missed: '✗', running: '●', pending: '○' };
+    const SERIES_COLORS = ['#39c5cf', '#d2a8ff', '#f0883e', '#3fb950', '#58a6ff', '#ff7b72', '#e3b341', '#a5d6ff'];
+
+    const POLL_MS = 2000;
+    const METRICS_POLL_MS = 5000;
+    const WINDOW_S = 300;
+
+    const seenAlertIds = new Set();
+    let firstAlertLoad = true;
+
+    // ---------- Small helpers ----------
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = text;
+        return node;
+    }
+
+    function dot(color, extra) {
+        return el('span', 'dot ' + (color || '') + (extra ? ' ' + extra : ''));
+    }
+
+    function setText(id, text) {
+        document.getElementById(id).textContent = text;
+    }
+
+    function ago(isoTime) {
+        if (!isoTime) return 'never';
+        const seconds = Math.max(0, Math.round((Date.now() - Date.parse(isoTime)) / 1000));
+        if (seconds < 60) return seconds + ' s ago';
+        const minutes = Math.floor(seconds / 60);
+        if (minutes < 60) return minutes + ' min ago';
+        return Math.floor(minutes / 60) + ' h ago';
+    }
+
+    async function getJson(path) {
+        const response = await fetch(path);
+        if (!response.ok) throw new Error(path + ' returned ' + response.status);
+        return response.json();
+    }
+
+    function emptyMessage(container, text) {
+        container.replaceChildren(el('div', 'empty', text));
+    }
+
+    function breakdown(container, parts) {
+        container.replaceChildren(...parts.map(([color, value]) => {
+            const span = el('span');
+            span.append(dot(color), String(value));
+            return span;
+        }));
+    }
+
+    // ---------- Tiles ----------
+
+    function renderTiles(agents, alerts, timeline) {
+        const status = name => agents.filter(agent => agent.status === name).length;
+        setText('tile-agents', agents.length);
+        breakdown(document.getElementById('tile-agents-detail'),
+                  [['green', status('online')], ['amber', status('pending')], ['red', status('offline')]]);
+
+        const severity = name => alerts.filter(alert => alert.severity === name).length;
+        setText('tile-alerts', alerts.length);
+        breakdown(document.getElementById('tile-alerts-detail'),
+                  [['red', severity('HIGH')], ['amber', severity('MEDIUM')], ['blue', severity('LOW')]]);
+
+        const attacks = timeline.steps.filter(step => step.expect);
+        const detected = attacks.filter(step => step.state === 'detected');
+        if (attacks.length === 0) {
+            setText('tile-attacks', '–');
+            setText('tile-attacks-detail', '');
+            setText('tile-latency', '–');
+            setText('tile-false', '–');
+            return;
+        }
+        setText('tile-attacks', detected.length + ' / ' + attacks.length);
+        const missed = attacks.filter(step => step.state === 'missed').length;
+        setText('tile-attacks-detail', missed ? missed + ' missed' : '');
+        const times = detected.map(step => step.detected_in_s);
+        setText('tile-latency', times.length
+            ? (times.reduce((sum, value) => sum + value, 0) / times.length).toFixed(1) + ' s' : '–');
+        setText('tile-false', timeline.unexpected_alerts.length);
+    }
+
+    // ---------- Attack timeline ----------
+
+    function stepResult(step) {
+        if (step.state === 'detected') return 'Detected in ' + step.detected_in_s + ' s' + (step.detail ? ' · ' + step.detail : '');
+        if (step.state === 'running') return step.expect ? 'Running… waiting for alert' : 'Running…';
+        if (step.state === 'missed') return 'Missed' + (step.detail ? ' · ' + step.detail : '');
+        if (step.state === 'done') return step.detail || 'Done';
+        return '';
+    }
+
+    function renderTimeline(timeline) {
+        const panel = document.getElementById('timeline-panel');
+        const body = document.getElementById('timeline');
+        if (timeline.steps.length === 0) {
+            panel.classList.add('collapsed');
+            setText('timeline-note', 'No attack sequence running');
+            body.replaceChildren();
+            return;
+        }
+        panel.classList.remove('collapsed');
+        const current = timeline.steps.findIndex(step => step.state === 'running');
+        setText('timeline-note', timeline.active
+            ? (current >= 0 ? 'Running · step ' + (current + 1) + ' of ' + timeline.steps.length : 'Running')
+            : 'Finished ' + (timeline.finished_at ? ago(timeline.finished_at) : ''));
+
+        body.replaceChildren(...timeline.steps.map(step => {
+            const row = el('div', 'timeline-row ' + (STEP_ICONS[step.state] ? step.state : 'pending'));
+            const name = el('div', 'step-name', step.name);
+            name.append(el('div', 'step-desc', step.description));
+            const result = el('div', 'step-result result-' + (STEP_ICONS[step.state] ? step.state : 'pending'), stepResult(step));
+            row.append(el('div', 'step-icon', STEP_ICONS[step.state] || '○'), name,
+                       el('div', 'step-expect', step.expect || 'recovery'), result);
+            return row;
+        }));
+    }
+
+    // ---------- Agents ----------
+
+    function renderAgents(agents) {
+        const body = document.getElementById('agents');
+        setText('agents-count', agents.length);
+        if (agents.length === 0) return emptyMessage(body, 'No agents yet.');
+        body.replaceChildren(...agents.map(agent => {
+            const row = el('div', 'agent-row');
+            const color = STATUS_DOTS[agent.status];
+            row.append(dot(color, agent.status === 'pending' ? 'pulse' : ''), el('span', 'agent-id', agent.agent_id),
+                       el('span', 'agent-seen', agent.status === 'online' ? ago(agent.last_seen)
+                                                  : agent.status + (agent.last_seen ? ' · ' + ago(agent.last_seen) : '')));
+            return row;
+        }));
+    }
+
+    // ---------- Alerts ----------
+
+    function alertItem(alert, resolved) {
+        const item = el('div', 'alert' + (resolved ? ' resolved' : ''));
+        const top = el('div', 'alert-top');
+        top.append(resolved ? dot('hollow') : dot(SEVERITY_DOTS[alert.severity]),
+                   el('span', 'alert-type', alert.type),
+                   el('span', 'alert-severity', alert.severity));
+        const where = alert.agent_id ? alert.agent_id + ' · ' : '';
+        const meta = resolved
+            ? where + 'resolved ' + ago(alert.resolved_at)
+            : where + 'first seen ' + ago(alert.first_seen) + (alert.count > 1 ? ' · ×' + alert.count : '');
+        item.append(top, el('div', 'alert-message', alert.message), el('div', 'alert-meta', meta));
+        return item;
+    }
+
+    function renderAlerts(active, resolved) {
+        const body = document.getElementById('alerts');
+        setText('alerts-count', active.length);
+        if (active.length === 0) {
+            emptyMessage(body, 'No open alerts.');
+        } else {
+            body.replaceChildren(...active.map(alert => {
+                const item = alertItem(alert, false);
+                if (!firstAlertLoad && !seenAlertIds.has(alert.id)) item.classList.add('fresh');
+                return item;
+            }));
+        }
+        active.forEach(alert => seenAlertIds.add(alert.id));
+        firstAlertLoad = false;
+
+        const resolvedBody = document.getElementById('resolved');
+        if (resolved.length === 0) emptyMessage(resolvedBody, 'Nothing resolved yet.');
+        else resolvedBody.replaceChildren(...resolved.map(alert => alertItem(alert, true)));
+    }
+
+    // ---------- Charts (plain SVG, no library) ----------
+
+    const SVG = 'http://www.w3.org/2000/svg';
+
+    function svgEl(tag, attributes, text) {
+        const node = document.createElementNS(SVG, tag);
+        for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+        if (text !== undefined) node.textContent = text;
+        return node;
+    }
+
+    function niceMax(value) {
+        if (value <= 0) return 1;
+        const magnitude = Math.pow(10, Math.floor(Math.log10(value)));
+        for (const step of [1, 2, 2.5, 5, 10]) {
+            if (value <= step * magnitude) return step * magnitude;
+        }
+        return 10 * magnitude;
+    }
+
+    function formatNumber(value) {
+        if (value >= 1000) return Math.round(value).toLocaleString();
+        if (value >= 10) return String(Math.round(value));
+        return String(Math.round(value * 100) / 100);
+    }
+
+    // series: [{ label, points: [{ t: ms timestamp, v: number or null }] }]
+    function drawChart(chartId, legendId, series, threshold) {
+        const box = document.getElementById(chartId);
+        const width = box.clientWidth;
+        const height = box.clientHeight;
+        if (width < 50 || height < 50) return;
+
+        const pad = { left: 54, right: 12, top: 10, bottom: 22 };
+        const now = Date.now();
+        const start = now - WINDOW_S * 1000;
+        const values = series.flatMap(s => s.points.map(p => p.v)).filter(v => v !== null);
+        const top = niceMax(Math.max(threshold ? threshold * 1.2 : 0, ...values, 0));
+        const x = t => pad.left + (t - start) / (now - start) * (width - pad.left - pad.right);
+        const y = v => height - pad.bottom - v / top * (height - pad.top - pad.bottom);
+
+        const svg = svgEl('svg', { viewBox: '0 0 ' + width + ' ' + height });
+        const gridLines = height < 160 ? 2 : 4;  // fewer labels on short (laptop) charts
+        for (let i = 0; i <= gridLines; i++) {
+            const value = top * i / gridLines;
+            svg.append(svgEl('line', { class: 'grid', x1: pad.left, x2: width - pad.right, y1: y(value), y2: y(value) }),
+                       svgEl('text', { class: 'axis-text', x: pad.left - 8, y: y(value) + 4, 'text-anchor': 'end' }, formatNumber(value)));
+        }
+        for (let minutes = 5; minutes >= 0; minutes--) {
+            const label = minutes === 0 ? 'now' : '-' + minutes + 'm';
+            svg.append(svgEl('text', { class: 'axis-text', x: x(now - minutes * 60000), y: height - 6,
+                                       'text-anchor': minutes === 5 ? 'start' : minutes === 0 ? 'end' : 'middle' }, label));
+        }
+        if (threshold) {
+            svg.append(svgEl('line', { class: 'threshold', x1: pad.left, x2: width - pad.right, y1: y(threshold), y2: y(threshold) }));
         }
 
-        // Add a row whose cells are set with textContent, so data is always shown as plain text
-        function addRow(table, values, className) {
-            const row = table.insertRow();
-            if (className) {
-                row.className = className;
+        const legend = document.getElementById(legendId);
+        legend.replaceChildren();
+        series.forEach((s, index) => {
+            const color = SERIES_COLORS[index % SERIES_COLORS.length];
+            // A null value (no response) breaks the line, so outages show as gaps
+            let path = '';
+            let drawing = false;
+            for (const point of s.points) {
+                if (point.v === null || point.t < start) { drawing = false; continue; }
+                path += (drawing ? ' L' : ' M') + x(point.t).toFixed(1) + ' ' + y(point.v).toFixed(1);
+                drawing = true;
             }
-            values.forEach(value => {
-                row.insertCell().textContent = value;
-            });
-        }
+            if (path) svg.append(svgEl('path', { class: 'line', d: path, stroke: color }));
+            const key = el('span');
+            const swatch = el('i');
+            swatch.style.background = color;
+            key.append(swatch, s.label);
+            legend.append(key);
+        });
+        if (series.length === 0) legend.append(el('span', null, 'No reports in the last 5 minutes'));
+        box.replaceChildren(svg);
+    }
 
-        // Fetch JSON, treating an error status like a failed connection
-        async function getJson(url) {
-            const response = await fetch(url);
-            if (!response.ok) {
-                throw new Error(`${url} returned ${response.status}`);
-            }
-            return response.json();
-        }
-
-        async function fetchData() {
-            const statusLine = document.getElementById('status-line');
-            try {
-                // Fetch agents
-                const agents = await getJson('/agents');
-                const agentsTable = document.getElementById('agents-table');
-                clearTable(agentsTable);
-                agents.forEach(agent => {
-                    addRow(agentsTable, [agent.agent_id, agent.last_seen ?? 'never', agent.status],
-                           STATUS_CLASSES[agent.status]);
-                });
-
-                // Fetch alerts
-                const alerts = await getJson('/alerts');
-                const alertsTable = document.getElementById('alerts-table');
-                clearTable(alertsTable);
-                alerts.forEach(alert => {
-                    addRow(alertsTable, [alert.agent_id, alert.type, alert.severity, alert.message],
-                           SEVERITY_CLASSES[alert.severity]);
-                });
-                if (alerts.length === 0) {
-                    const cell = alertsTable.insertRow().insertCell();
-                    cell.colSpan = 4;
-                    cell.className = 'empty';
-                    cell.textContent = 'No active alerts';
-                }
-
-                statusLine.textContent = `Updated ${new Date().toLocaleTimeString()}`;
-                statusLine.className = '';
-            } catch (err) {
-                console.error("Error polling API:", err);
-                statusLine.textContent = `Connection lost (last attempt ${new Date().toLocaleTimeString()})`;
-                statusLine.className = 'connection-lost';
+    function renderCharts(metrics) {
+        const traffic = new Map();
+        const latency = new Map();
+        for (const report of metrics) {
+            const t = Date.parse(report.received_at);
+            const rate = (report.traffic.bytes_in + report.traffic.bytes_out) / report.traffic.interval_s / 1e6;
+            if (!traffic.has(report.agent_id)) traffic.set(report.agent_id, []);
+            traffic.get(report.agent_id).push({ t, v: rate });
+            for (const service of report.services) {
+                const label = report.agent_id + ' → ' + service.name;
+                if (!latency.has(label)) latency.set(label, []);
+                latency.get(label).push({ t, v: service.response_ms });
             }
         }
+        const toSeries = map => [...map.keys()].sort().map(label => ({ label, points: map.get(label) }));
+        drawChart('traffic-chart', 'traffic-legend', toSeries(traffic), null);
+        drawChart('latency-chart', 'latency-legend', toSeries(latency), 1000);
+    }
 
-        // Poll every 3 seconds
-        setInterval(fetchData, 3000);
-        fetchData();
-    </script>
+    // ---------- Refresh loops ----------
+
+    function setLive(ok) {
+        const live = document.getElementById('live');
+        live.classList.toggle('lost', !ok);
+        live.querySelector('.dot').className = 'dot pulse ' + (ok ? 'green' : 'red');
+        setText('live-text', ok ? 'Live' : 'Connection lost');
+        if (ok) setText('updated', 'Updated ' + new Date().toLocaleTimeString());
+    }
+
+    async function refresh() {
+        try {
+            const [agents, active, resolved, timeline] = await Promise.all([
+                getJson('/agents'),
+                getJson('/alerts'),
+                getJson('/alerts?status=resolved&limit=10'),
+                getJson('/timeline'),
+            ]);
+            renderTiles(agents, active, timeline);
+            renderTimeline(timeline);
+            renderAgents(agents);
+            renderAlerts(active, resolved);
+            setLive(true);
+        } catch (err) {
+            console.error('Error polling API:', err);
+            setLive(false);
+        }
+    }
+
+    let lastMetrics = [];
+    async function refreshMetrics() {
+        try {
+            lastMetrics = await getJson('/metrics?since_seconds=' + WINDOW_S + '&limit=2000');
+        } catch (err) {
+            console.error('Error loading metrics:', err);
+        }
+        renderCharts(lastMetrics);
+    }
+
+    window.addEventListener('resize', () => renderCharts(lastMetrics));
+    refresh();
+    refreshMetrics();
+    setInterval(refresh, POLL_MS);
+    setInterval(refreshMetrics, METRICS_POLL_MS);
+</script>
 </body>
 </html>
